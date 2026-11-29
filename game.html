@@ -84,8 +84,12 @@
                     </select>
                 </div>
                 <div class="setting-group">
-                    <label class="checkbox-label">
-                        <input type="checkbox" id="auto-zoom-checkbox" checked> Автоприближение карты
+                    <label class="yaro-switch-label" for="auto-zoom-checkbox">
+                        <span class="yaro-switch-text">Автоприближение карты</span>
+                        <span class="yaro-switch">
+                            <input type="checkbox" id="auto-zoom-checkbox" class="yaro-switch-input" checked>
+                            <span class="yaro-switch-track" aria-hidden="true"></span>
+                        </span>
                     </label>
                 </div>
             </div>
@@ -97,8 +101,12 @@
                     Найди как можно больше мест!
                 </p>
                 <div class="setting-group">
-                    <label class="checkbox-label">
-                        <input type="checkbox" id="auto-zoom-checkbox-wn" checked> Автоприближение карты
+                    <label class="yaro-switch-label" for="auto-zoom-checkbox-wn">
+                        <span class="yaro-switch-text">Автоприближение карты</span>
+                        <span class="yaro-switch">
+                            <input type="checkbox" id="auto-zoom-checkbox-wn" class="yaro-switch-input" checked>
+                            <span class="yaro-switch-track" aria-hidden="true"></span>
+                        </span>
                     </label>
                 </div>
             </div>
@@ -209,6 +217,7 @@
 
     <!-- Скрипты в правильном порядке -->
     <script src="js/icons.js"></script>
+    <script src="js/custom-select.js"></script>
     <script src="js/game-logic.js"></script>
     <script src="js/map.js"></script>
     <script src="js/main.js"></script>

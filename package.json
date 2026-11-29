@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "build": "node --check server.js && node --check js/icons.js && node --check js/main.js && node --check js/game-logic.js && node --check js/map.js && node --check js/okn-logic.js && node --check js/okn-page.js",
-    "lint": "node --check server.js && node --check js/icons.js && node --check js/main.js && node --check js/game-logic.js && node --check js/map.js && node --check js/okn-logic.js && node --check js/okn-page.js",
+    "build:okn": "node scripts/build-okn-data.js",
+    "build": "node --check server.js && node --check js/icons.js && node --check js/custom-select.js && node --check js/main.js && node --check js/game-logic.js && node --check js/map.js && node --check js/okn-logic.js && node --check js/okn-page.js && node --check scripts/build-okn-data.js",
+    "lint": "node --check server.js && node --check js/icons.js && node --check js/custom-select.js && node --check js/main.js && node --check js/game-logic.js && node --check js/map.js && node --check js/okn-logic.js && node --check js/okn-page.js && node --check scripts/build-okn-data.js",
     "test": "node --test tests/game-logic.test.js tests/okn-logic.test.js"
   },
   "dependencies": {

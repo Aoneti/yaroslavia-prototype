@@ -190,6 +190,9 @@ function initGamePage() {
     setupSettingsHandlers();
     setupGameHandlers();
     setupSettingsCheckboxes();
+    if (window.YaroSelect) {
+        window.YaroSelect.enhanceAll(document.getElementById('settings-panel'));
+    }
 
     if (mode === 'writename') {
         const endGameBtn = document.getElementById('end-game-btn-writename');
@@ -218,8 +221,12 @@ function showSettingsModal() {
             </div>
             <div class="settings-modal-body">
                 <div class="setting-group">
-                    <label class="checkbox-label">
-                        <input type="checkbox" id="modal-auto-zoom" ${currentAutoZoom ? 'checked' : ''}> Автоприближение карты
+                    <label class="yaro-switch-label" for="modal-auto-zoom">
+                        <span class="yaro-switch-text">Автоприближение карты</span>
+                        <span class="yaro-switch">
+                            <input type="checkbox" id="modal-auto-zoom" class="yaro-switch-input" ${currentAutoZoom ? 'checked' : ''}>
+                            <span class="yaro-switch-track" aria-hidden="true"></span>
+                        </span>
                     </label>
                 </div>
             </div>

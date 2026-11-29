@@ -38,6 +38,22 @@
         }
     }
 
+    // Безопасная валидация внешних ссылок на документы (только http/https)
+    function sanitizeDocumentUrl(rawUrl) {
+        if (typeof rawUrl !== 'string') return '';
+        const trimmed = rawUrl.trim();
+        if (!trimmed) return '';
+        try {
+            const parsed = new URL(trimmed);
+            if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+                return parsed.href;
+            }
+            return '';
+        } catch {
+            return '';
+        }
+    }
+
     // Парсинг документов
     function parseOknDocuments(rawField) {
         if (!rawField || typeof rawField !== 'string') return [];
@@ -52,7 +68,7 @@
                     name: d.name || 'Документ',
                     number: d.number || '',
                     date: d.date || '',
-                    url: d.archive && d.archive.url ? d.archive.url : ''
+                    url: sanitizeDocumentUrl(d.archive && d.archive.url ? d.archive.url : (d.url || ''))
                 }));
         } catch {
             return [];
@@ -322,13 +338,195 @@
         };
     }
 
+    function getOknChunkId(recordId, chunkSize = 100) {
+        const size = Math.max(1, Number(chunkSize) || 100);
+        return String(Math.floor(Number(recordId) / size)).padStart(2, '0');
+    }
+
+    // Построение компактного преднормализованного индекса и чанков полных паспортов
+    function buildOknIndexAndChunks(rawRecords, chunkSize = 100) {
+        const size = Math.max(1, Number(chunkSize) || 100);
+        const dicts = {
+            categories: [],
+            objectTypes: [],
+            municipalities: [],
+            eras: [],
+            typologies: []
+        };
+
+        const indexOfOrPush = (arr, val) => {
+            let idx = arr.indexOf(val);
+            if (idx === -1) {
+                idx = arr.length;
+                arr.push(val);
+            }
+            return idx;
+        };
+
+        const records = [];
+        const chunks = {};
+
+        for (let i = 0; i < rawRecords.length; i++) {
+            const norm = normalizeOknRecord(rawRecords[i], i);
+            const flags =
+                (norm.isUnesco ? 1 : 0) |
+                (norm.isValuable ? 2 : 0) |
+                (norm.isWwii ? 4 : 0);
+
+            records.push([
+                norm.id,
+                norm.name,
+                norm.regNumber,
+                norm.accountNumber,
+                norm.address,
+                indexOfOrPush(dicts.municipalities, norm.municipality),
+                indexOfOrPush(dicts.categories, norm.category),
+                indexOfOrPush(dicts.objectTypes, norm.objectType),
+                norm.ensemble,
+                norm.typologies.map(t => indexOfOrPush(dicts.typologies, t)),
+                indexOfOrPush(dicts.eras, norm.era),
+                norm.date,
+                norm.coords ? [Number(norm.coords.lat.toFixed(6)), Number(norm.coords.lng.toFixed(6))] : null,
+                flags,
+                norm.documents.length
+            ]);
+
+            if (norm.protectionSubject || norm.documents.length > 0) {
+                const chunkKey = getOknChunkId(norm.id, size);
+                if (!chunks[chunkKey]) chunks[chunkKey] = {};
+                chunks[chunkKey][norm.id] = {
+                    ps: norm.protectionSubject || '',
+                    docs: norm.documents.map(doc => ({
+                        n: doc.name || 'Документ',
+                        num: doc.number || '',
+                        d: doc.date || '',
+                        u: sanitizeDocumentUrl(doc.url)
+                    }))
+                };
+            }
+        }
+
+        return {
+            indexPayload: {
+                version: 1,
+                chunkSize: size,
+                total: records.length,
+                dicts,
+                records
+            },
+            chunks
+        };
+    }
+
+    // Быстрая гидрация компактного преднормализованного индекса без парсинга/регэкспов
+    function hydrateOknIndex(indexPayload) {
+        if (!indexPayload || !Array.isArray(indexPayload.records) || !indexPayload.dicts) {
+            return [];
+        }
+        const { dicts, records, chunkSize = 100 } = indexPayload;
+        const categories = dicts.categories || [];
+        const objectTypes = dicts.objectTypes || [];
+        const municipalities = dicts.municipalities || [];
+        const eras = dicts.eras || [];
+        const typologiesDict = dicts.typologies || [];
+
+        return records.map((row) => {
+            const id = row[0];
+            const name = row[1] || 'Объект без названия';
+            const regNumber = row[2] || '';
+            const accountNumber = row[3] || '';
+            const address = row[4] || '';
+            const municipality = municipalities[row[5]] || 'Прочие территории области';
+            const category = categories[row[6]] || 'Не указана';
+            const objectType = objectTypes[row[7]] || 'Памятник';
+            const ensemble = row[8] || '';
+            const typologies = Array.isArray(row[9]) && row[9].length > 0
+                ? row[9].map(idx => typologiesDict[idx] || 'Не указана')
+                : ['Не указана'];
+            const primaryTypology = typologies[0] || 'Не указана';
+            const era = eras[row[10]] || 'Не датировано';
+            const creationDate = row[11] || '';
+            const rawCoords = row[12];
+            const coords = Array.isArray(rawCoords) && rawCoords.length >= 2
+                ? { lat: rawCoords[0], lng: rawCoords[1] }
+                : null;
+            const flags = Number(row[13]) || 0;
+            const docCount = Number(row[14]) || 0;
+
+            const searchText = (
+                name + ' ' + address + ' ' + regNumber + ' ' + accountNumber + ' ' +
+                creationDate + ' ' + municipality + ' ' + category + ' ' + objectType + ' ' +
+                ensemble + ' ' + typologies.join(' ')
+            ).toLowerCase().replace(/ё/g, 'е');
+
+            return {
+                id,
+                uid: regNumber ? `${regNumber}-${id}` : `okn-${id}`,
+                index: id,
+                name,
+                regNumber,
+                accountNumber,
+                address,
+                municipality,
+                category,
+                objectType,
+                ensemble,
+                typologies,
+                primaryTypology,
+                era,
+                date: creationDate,
+                creationDate,
+                protectionSubject: '',
+                description: '',
+                coords,
+                hasCoords: coords !== null,
+                isUnesco: Boolean(flags & 1),
+                isValuable: Boolean(flags & 2),
+                isWwii: Boolean(flags & 4),
+                documents: [],
+                docCount,
+                chunkId: getOknChunkId(id, chunkSize),
+                detailsLoaded: false,
+                searchText
+            };
+        });
+    }
+
+    // Применение подгруженных полных деталей к записи
+    function applyOknRecordDetails(record, rawDetail) {
+        if (!record) return record;
+        const detail = rawDetail || {};
+        const protectionSubject = typeof detail.ps === 'string'
+            ? detail.ps
+            : (typeof detail.protectionSubject === 'string' ? detail.protectionSubject : '');
+        const rawDocs = Array.isArray(detail.docs)
+            ? detail.docs
+            : (Array.isArray(detail.documents) ? detail.documents : []);
+
+        record.protectionSubject = protectionSubject;
+        record.description = protectionSubject;
+        record.documents = rawDocs.map(doc => ({
+            name: doc.n || doc.name || 'Документ',
+            number: doc.num || doc.number || '',
+            date: doc.d || doc.date || '',
+            url: sanitizeDocumentUrl(doc.u || doc.url || '')
+        }));
+        record.detailsLoaded = true;
+        return record;
+    }
+
     const api = {
         parseOknCoordinates,
         parseOknTypologies,
+        sanitizeDocumentUrl,
         parseOknDocuments,
         extractOknMunicipality,
         classifyOknEra,
         normalizeOknRecord,
+        getOknChunkId,
+        buildOknIndexAndChunks,
+        hydrateOknIndex,
+        applyOknRecordDetails,
         filterOknRecords,
         sortOknRecords,
         computeOknDashboardStats

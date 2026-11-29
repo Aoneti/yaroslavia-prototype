@@ -12,6 +12,9 @@
     let filteredRecords = [];
     let currentPage = 1;
     let activeRecordId = null;
+    let activeModalRecordId = null;
+    const detailsChunkCache = new Map();
+    const detailsChunkInflight = new Map();
 
     let oknMap = null;
     let mapCanvasRenderer = null;
@@ -58,21 +61,24 @@
         const loadingOverlay = document.getElementById('okn-loading-overlay');
         try {
             const [oknRes, borderRes] = await Promise.all([
-                fetch('data/okn_list.json'),
+                fetch('data/okn-index.json'),
                 fetch('data/oblast-border.json')
             ]);
 
             if (!oknRes.ok) {
-                throw new Error('Не удалось загрузить список ОКН (HTTP ' + oknRes.status + ')');
+                throw new Error('Не удалось загрузить индекс ОКН (HTTP ' + oknRes.status + ')');
             }
 
-            const rawOknList = await oknRes.json();
+            const indexPayload = await oknRes.json();
             const borderGeoJson = borderRes.ok ? await borderRes.json() : null;
 
-            allRecords = rawOknList.map((raw, index) => window.OknLogic.normalizeOknRecord(raw, index));
+            allRecords = window.OknLogic.hydrateOknIndex(indexPayload);
 
             initLeafletOknMap(borderGeoJson);
             populateFilterSelects(allRecords);
+            if (window.YaroSelect) {
+                window.YaroSelect.enhanceAll(document.querySelector('.okn-filter-panel'));
+            }
             bindFilterControls();
             bindModalControls();
             applyFiltersAndRender({ fitMap: false });
@@ -339,7 +345,12 @@
 
         Object.entries(selectMap).forEach(([id, val]) => {
             const el = document.getElementById(id);
-            if (el) el.value = val;
+            if (el) {
+                el.value = val;
+                if (window.YaroSelect) {
+                    window.YaroSelect.syncValue(el);
+                }
+            }
         });
 
         const toggleMap = {
@@ -733,23 +744,57 @@
         });
     }
 
-    function openRecordDetailModal(recordId) {
-        const record = allRecords.find((r) => r.id === recordId);
-        if (!record) return;
-
-        const modal = document.getElementById('okn-detail-modal');
-        const body = document.getElementById('okn-modal-body');
-        const kicker = document.getElementById('okn-modal-kicker');
-        const locateBtn = document.getElementById('okn-modal-locate-btn');
-
-        if (!modal || !body) return;
-
-        if (kicker) {
-            kicker.textContent = record.objectType + ' · ' + record.category;
+    async function fetchDetailsChunk(chunkId) {
+        if (detailsChunkCache.has(chunkId)) {
+            return detailsChunkCache.get(chunkId);
         }
+        if (detailsChunkInflight.has(chunkId)) {
+            return detailsChunkInflight.get(chunkId);
+        }
+        const promise = fetch('data/okn-details/chunk-' + chunkId + '.json')
+            .then((res) => {
+                if (!res.ok) {
+                    throw new Error('HTTP ' + res.status);
+                }
+                return res.json();
+            })
+            .then((data) => {
+                detailsChunkCache.set(chunkId, data);
+                detailsChunkInflight.delete(chunkId);
+                return data;
+            })
+            .catch((err) => {
+                detailsChunkInflight.delete(chunkId);
+                throw err;
+            });
 
-        const docsHtml = record.documents && record.documents.length > 0
-            ? '<div class="okn-modal-section">' +
+        detailsChunkInflight.set(chunkId, promise);
+        return promise;
+    }
+
+    function renderDocumentsSectionHtml(record, detailsState) {
+        if (detailsState === 'loading') {
+            return (
+                '<div class="okn-modal-section">' +
+                    '<h4>Правовые акты и документы охраны</h4>' +
+                    '<p class="okn-modal-loading-note">Загружаем перечень документов и предмет охраны…</p>' +
+                '</div>'
+            );
+        }
+        if (detailsState === 'error') {
+            return (
+                '<div class="okn-modal-section">' +
+                    '<h4>Правовые акты и документы охраны</h4>' +
+                    '<p class="okn-modal-loading-note">Не удалось подгрузить полные материалы паспорта. Попробуйте открыть карточку ещё раз.</p>' +
+                '</div>'
+            );
+        }
+        if (!record.documents || record.documents.length === 0) {
+            return '';
+        }
+        const extIcon = typeof renderIcon === 'function' ? renderIcon('externalLink', 'ui-icon-sm') : '';
+        return (
+            '<div class="okn-modal-section">' +
                 '<h4>Правовые акты и документы охраны (' + record.documents.length + ')</h4>' +
                 '<ul class="okn-docs-list">' +
                     record.documents.map((doc) => {
@@ -758,20 +803,44 @@
                             doc.date ? 'от ' + doc.date : '',
                             doc.number ? '№ ' + doc.number : ''
                         ].filter(Boolean).join(' ');
+                        const safeUrl = window.OknLogic && typeof window.OknLogic.sanitizeDocumentUrl === 'function'
+                            ? window.OknLogic.sanitizeDocumentUrl(doc.url)
+                            : '';
+                        const linkHtml = safeUrl
+                            ? '<a class="okn-doc-link" href="' + escapeHtml(safeUrl) + '" target="_blank" rel="noopener noreferrer">' +
+                                '<span>Открыть документ</span>' +
+                                extIcon +
+                              '</a>'
+                            : '';
                         return (
-                            '<li>' +
-                                '<div class="okn-doc-title">' + escapeHtml(title || 'Нормативный акт') + '</div>' +
-                                (meta ? '<div class="okn-doc-meta">' + escapeHtml(meta) + '</div>' : '') +
+                            '<li class="okn-doc-item">' +
+                                '<div class="okn-doc-info">' +
+                                    '<div class="okn-doc-title">' + escapeHtml(title || 'Нормативный акт') + '</div>' +
+                                    (meta ? '<div class="okn-doc-meta">' + escapeHtml(meta) + '</div>' : '') +
+                                '</div>' +
+                                linkHtml +
                             '</li>'
                         );
                     }).join('') +
                 '</ul>' +
               '</div>'
-            : '';
+        );
+    }
+
+    function renderRecordDetailModalBody(record, detailsState) {
+        const body = document.getElementById('okn-modal-body');
+        if (!body) return;
 
         const coordsText = record.hasCoords
             ? record.coords.lat.toFixed(6) + '° с. ш., ' + record.coords.lng.toFixed(6) + '° в. д.'
             : 'Не опубликованы в открытом геослое';
+
+        const protectionHtml = record.protectionSubject
+            ? '<div class="okn-modal-section">' +
+                '<h4>Описание предмета охраны</h4>' +
+                '<p>' + escapeHtml(record.protectionSubject) + '</p>' +
+              '</div>'
+            : '';
 
         body.innerHTML =
             '<h3 id="okn-modal-title" class="okn-modal-title">' + escapeHtml(record.name) + '</h3>' +
@@ -811,13 +880,24 @@
                 '<h4>Полный адрес местонахождения</h4>' +
                 '<p>' + escapeHtml(record.address || 'Точный адрес не указан (объект археологического наследия или достопримечательное место).') + '</p>' +
             '</div>' +
-            (record.protectionSubject
-                ? '<div class="okn-modal-section">' +
-                    '<h4>Описание предмета охраны</h4>' +
-                    '<p>' + escapeHtml(record.protectionSubject) + '</p>' +
-                  '</div>'
-                : '') +
-            docsHtml;
+            protectionHtml +
+            renderDocumentsSectionHtml(record, detailsState);
+    }
+
+    function openRecordDetailModal(recordId) {
+        const record = allRecords.find((r) => r.id === recordId);
+        if (!record) return;
+
+        const modal = document.getElementById('okn-detail-modal');
+        const kicker = document.getElementById('okn-modal-kicker');
+        const locateBtn = document.getElementById('okn-modal-locate-btn');
+
+        if (!modal) return;
+        activeModalRecordId = recordId;
+
+        if (kicker) {
+            kicker.textContent = record.objectType + ' · ' + record.category;
+        }
 
         if (locateBtn) {
             if (record.hasCoords) {
@@ -832,7 +912,28 @@
             }
         }
 
+        if (record.detailsLoaded) {
+            renderRecordDetailModalBody(record, 'ready');
+            modal.classList.remove('hidden');
+            return;
+        }
+
+        renderRecordDetailModalBody(record, 'loading');
         modal.classList.remove('hidden');
+
+        fetchDetailsChunk(record.chunkId)
+            .then((chunkData) => {
+                window.OknLogic.applyOknRecordDetails(record, chunkData ? chunkData[record.id] : null);
+                if (activeModalRecordId === recordId && !modal.classList.contains('hidden')) {
+                    renderRecordDetailModalBody(record, 'ready');
+                }
+            })
+            .catch((err) => {
+                console.error('Ошибка подгрузки деталей паспорта ОКН:', err);
+                if (activeModalRecordId === recordId && !modal.classList.contains('hidden')) {
+                    renderRecordDetailModalBody(record, 'error');
+                }
+            });
     }
 
     document.addEventListener('DOMContentLoaded', initOknPage);
