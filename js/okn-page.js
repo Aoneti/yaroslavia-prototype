@@ -27,7 +27,8 @@
         objectType: 'all',
         typology: 'all',
         municipality: 'all',
-        era: 'all',
+        yearFrom: null,
+        yearTo: null,
         onlyWithCoords: false,
         onlyUnesco: false,
         onlyWwii: false,
@@ -218,16 +219,6 @@
                 municipalitySelect.appendChild(opt);
             });
         }
-
-        const eraSelect = document.getElementById('okn-filter-era');
-        if (eraSelect) {
-            stats.byEra.forEach((item) => {
-                const opt = document.createElement('option');
-                opt.value = item.label;
-                opt.textContent = item.label + ' (' + formatNumber(item.count) + ')';
-                eraSelect.appendChild(opt);
-            });
-        }
     }
 
     function bindFilterControls() {
@@ -249,7 +240,6 @@
             { id: 'okn-filter-type', key: 'objectType' },
             { id: 'okn-filter-typology', key: 'typology' },
             { id: 'okn-filter-municipality', key: 'municipality' },
-            { id: 'okn-filter-era', key: 'era' },
             { id: 'okn-sort-select', key: 'sortBy' }
         ];
 
@@ -316,16 +306,211 @@
         }
 
         const toggleDashboardsBtn = document.getElementById('okn-toggle-dashboards-btn');
-        const dashboardsGrid = document.getElementById('okn-dashboards-grid');
-        if (toggleDashboardsBtn && dashboardsGrid) {
+        const dashboardsContent = document.getElementById('okn-dashboards-content') || document.getElementById('okn-dashboards-grid');
+        if (toggleDashboardsBtn && dashboardsContent) {
             toggleDashboardsBtn.addEventListener('click', () => {
-                const isHidden = dashboardsGrid.classList.toggle('hidden');
+                const isHidden = dashboardsContent.classList.toggle('hidden');
                 toggleDashboardsBtn.setAttribute('aria-expanded', String(!isHidden));
                 toggleDashboardsBtn.querySelector('span').textContent = isHidden
                     ? 'Развернуть дашборды'
                     : 'Свернуть дашборды';
             });
         }
+
+        bindTimelineControls();
+    }
+
+    function setTimelineRange(yearFrom, yearTo) {
+        const stops = window.OknLogic.OKN_TIMELINE_STOPS;
+        const minStop = stops[0];
+        const maxStop = stops[stops.length - 1];
+
+        let fromVal = yearFrom != null && yearFrom !== '' && Number.isFinite(Number(yearFrom))
+            ? Math.max(minStop, Math.min(maxStop, Math.round(Number(yearFrom))))
+            : null;
+        let toVal = yearTo != null && yearTo !== '' && Number.isFinite(Number(yearTo))
+            ? Math.max(minStop, Math.min(maxStop, Math.round(Number(yearTo))))
+            : null;
+
+        if (fromVal !== null && toVal !== null && fromVal > toVal) {
+            const tmp = fromVal;
+            fromVal = toVal;
+            toVal = tmp;
+        }
+
+        if ((fromVal === null || fromVal <= minStop) && (toVal === null || toVal >= maxStop)) {
+            filterState.yearFrom = null;
+            filterState.yearTo = null;
+        } else {
+            filterState.yearFrom = fromVal;
+            filterState.yearTo = toVal;
+        }
+
+        currentPage = 1;
+        syncTimelineControls();
+        applyFiltersAndRender({ fitMap: false });
+    }
+
+    function bindTimelineControls() {
+        const stops = window.OknLogic.OKN_TIMELINE_STOPS;
+        const maxIdx = stops.length - 1;
+        const sliderFrom = document.getElementById('okn-year-slider-from');
+        const sliderTo = document.getElementById('okn-year-slider-to');
+        const inputFrom = document.getElementById('okn-year-input-from');
+        const inputTo = document.getElementById('okn-year-input-to');
+        const clearBtn = document.getElementById('okn-timeline-clear');
+
+        if (sliderFrom && sliderTo) {
+            sliderFrom.max = String(maxIdx);
+            sliderTo.max = String(maxIdx);
+            sliderFrom.value = '0';
+            sliderTo.value = String(maxIdx);
+
+            let sliderFrame = null;
+            const handleSliderInput = (moved) => {
+                let iFrom = Number(sliderFrom.value);
+                let iTo = Number(sliderTo.value);
+                if (iFrom > iTo) {
+                    if (moved === 'from') {
+                        iFrom = iTo;
+                        sliderFrom.value = String(iFrom);
+                    } else {
+                        iTo = iFrom;
+                        sliderTo.value = String(iTo);
+                    }
+                }
+                const nextFrom = iFrom === 0 && iTo === maxIdx ? null : stops[iFrom];
+                const nextTo = iFrom === 0 && iTo === maxIdx ? null : stops[iTo];
+                filterState.yearFrom = nextFrom;
+                filterState.yearTo = nextTo;
+                currentPage = 1;
+                syncTimelineControls();
+
+                if (sliderFrame) cancelAnimationFrame(sliderFrame);
+                sliderFrame = requestAnimationFrame(() => {
+                    sliderFrame = null;
+                    applyFiltersAndRender({ fitMap: false });
+                });
+            };
+
+            sliderFrom.addEventListener('input', () => handleSliderInput('from'));
+            sliderTo.addEventListener('input', () => handleSliderInput('to'));
+        }
+
+        const commitYearInputs = () => {
+            const rawFrom = inputFrom ? inputFrom.value.trim() : '';
+            const rawTo = inputTo ? inputTo.value.trim() : '';
+            setTimelineRange(
+                rawFrom === '' ? null : Number(rawFrom),
+                rawTo === '' ? null : Number(rawTo)
+            );
+        };
+
+        if (inputFrom) {
+            inputFrom.addEventListener('change', commitYearInputs);
+            inputFrom.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') commitYearInputs();
+            });
+        }
+        if (inputTo) {
+            inputTo.addEventListener('change', commitYearInputs);
+            inputTo.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') commitYearInputs();
+            });
+        }
+
+        if (clearBtn) {
+            clearBtn.addEventListener('click', () => {
+                setTimelineRange(null, null);
+            });
+        }
+
+        document.querySelectorAll('.okn-preset-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                if (btn.getAttribute('data-preset') === 'all') {
+                    setTimelineRange(null, null);
+                    return;
+                }
+                const from = Number(btn.getAttribute('data-from'));
+                const to = Number(btn.getAttribute('data-to'));
+                if (filterState.yearFrom === from && filterState.yearTo === to) {
+                    setTimelineRange(null, null);
+                } else {
+                    setTimelineRange(from, to);
+                }
+            });
+        });
+
+        syncTimelineControls();
+    }
+
+    function syncTimelineControls() {
+        const stops = window.OknLogic.OKN_TIMELINE_STOPS;
+        const maxIdx = stops.length - 1;
+        const sliderFrom = document.getElementById('okn-year-slider-from');
+        const sliderTo = document.getElementById('okn-year-slider-to');
+        const fillEl = document.getElementById('okn-dual-range-fill');
+        const inputFrom = document.getElementById('okn-year-input-from');
+        const inputTo = document.getElementById('okn-year-input-to');
+        const labelEl = document.getElementById('okn-timeline-range-label');
+        const clearBtn = document.getElementById('okn-timeline-clear');
+
+        const isActive = filterState.yearFrom !== null || filterState.yearTo !== null;
+        const fromIdx = filterState.yearFrom !== null
+            ? window.OknLogic.yearToTimelineStopIndex(filterState.yearFrom)
+            : 0;
+        const toIdx = filterState.yearTo !== null
+            ? window.OknLogic.yearToTimelineStopIndex(filterState.yearTo)
+            : maxIdx;
+
+        if (sliderFrom) sliderFrom.value = String(fromIdx);
+        if (sliderTo) sliderTo.value = String(toIdx);
+
+        if (fillEl) {
+            const leftPct = (fromIdx / maxIdx) * 100;
+            const rightPct = (toIdx / maxIdx) * 100;
+            fillEl.style.left = leftPct + '%';
+            fillEl.style.width = Math.max(0, rightPct - leftPct) + '%';
+        }
+
+        if (inputFrom && document.activeElement !== inputFrom) {
+            inputFrom.value = filterState.yearFrom !== null ? String(filterState.yearFrom) : '';
+        }
+        if (inputTo && document.activeElement !== inputTo) {
+            inputTo.value = filterState.yearTo !== null ? String(filterState.yearTo) : '';
+        }
+
+        if (labelEl) {
+            if (!isActive) {
+                labelEl.textContent = 'Весь период (до н.э. — 2025)';
+                labelEl.classList.remove('active');
+            } else {
+                const startTxt = filterState.yearFrom !== null
+                    ? window.OknLogic.formatYearLabel(filterState.yearFrom)
+                    : 'до н.э.';
+                const endTxt = filterState.yearTo !== null
+                    ? window.OknLogic.formatYearLabel(filterState.yearTo)
+                    : '2025';
+                labelEl.textContent = startTxt === endTxt
+                    ? startTxt + ' г.'
+                    : startTxt + ' — ' + endTxt + (filterState.yearTo > 0 || filterState.yearTo === null ? ' гг.' : '');
+                labelEl.classList.add('active');
+            }
+        }
+
+        if (clearBtn) {
+            clearBtn.classList.toggle('hidden', !isActive);
+        }
+
+        document.querySelectorAll('.okn-preset-btn').forEach((btn) => {
+            if (btn.getAttribute('data-preset') === 'all') {
+                btn.classList.toggle('active', !isActive);
+            } else {
+                const pFrom = Number(btn.getAttribute('data-from'));
+                const pTo = Number(btn.getAttribute('data-to'));
+                btn.classList.toggle('active', filterState.yearFrom === pFrom && filterState.yearTo === pTo);
+            }
+        });
     }
 
     function syncControlsWithFilterState() {
@@ -339,7 +524,6 @@
             'okn-filter-type': filterState.objectType,
             'okn-filter-typology': filterState.typology,
             'okn-filter-municipality': filterState.municipality,
-            'okn-filter-era': filterState.era,
             'okn-sort-select': filterState.sortBy
         };
 
@@ -366,6 +550,8 @@
                 btn.setAttribute('aria-pressed', String(active));
             }
         });
+
+        syncTimelineControls();
     }
 
     function resetAllFilters() {
@@ -374,7 +560,8 @@
         filterState.objectType = 'all';
         filterState.typology = 'all';
         filterState.municipality = 'all';
-        filterState.era = 'all';
+        filterState.yearFrom = null;
+        filterState.yearTo = null;
         filterState.onlyWithCoords = false;
         filterState.onlyUnesco = false;
         filterState.onlyWwii = false;
@@ -391,8 +578,14 @@
         filteredRecords = window.OknLogic.sortOknRecords(matched, filterState.sortBy);
 
         const stats = window.OknLogic.computeOknDashboardStats(filteredRecords);
+        // Для гистограммы таймлайна берём выборку со всеми фильтрами, кроме самого диапазона лет,
+        // чтобы пользователь видел полную шкалу времени и мог свободно сдвигать границы.
+        const timelineBaseRecords = (filterState.yearFrom !== null || filterState.yearTo !== null)
+            ? window.OknLogic.filterOknRecords(allRecords, { ...filterState, yearFrom: null, yearTo: null })
+            : matched;
+
         renderKpiStrip(stats);
-        renderDashboards(stats);
+        renderDashboards(stats, timelineBaseRecords);
         renderMapMarkers(filteredRecords, opts.fitMap);
         renderRegistryList();
     }
@@ -487,11 +680,65 @@
         });
     }
 
-    function renderDashboards(stats) {
+    function renderTimelineHistogram(records) {
+        const container = document.getElementById('okn-timeline-histogram');
+        const subtitleEl = document.getElementById('okn-timeline-subtitle');
+        if (!container) return;
+
+        const hist = window.OknLogic.computeOknTimelineHistogram(records);
+        const maxCount = Math.max(...hist.buckets.map((b) => b.count), 1);
+        const hasRange = filterState.yearFrom !== null || filterState.yearTo !== null;
+        const activeStart = filterState.yearFrom !== null ? filterState.yearFrom : -Infinity;
+        const activeEnd = filterState.yearTo !== null ? filterState.yearTo : Infinity;
+
+        if (subtitleEl) {
+            subtitleEl.textContent = 'Датировано ' + formatNumber(hist.datedCount) + ' из ' + formatNumber(records.length) + ' · клик по столбцу фильтрует период';
+        }
+
+        container.innerHTML = hist.buckets.map((bucket) => {
+            const heightPct = bucket.count > 0 ? Math.max(8, Math.round((bucket.count / maxCount) * 100)) : 2;
+            const overlapsActive = !hasRange || (bucket.end >= activeStart && bucket.start <= activeEnd);
+            const isExactBucket = filterState.yearFrom === bucket.start && filterState.yearTo === bucket.end;
+            const barClass =
+                'okn-timeline-bar' +
+                (overlapsActive ? ' in-range' : ' out-of-range') +
+                (isExactBucket ? ' selected' : '') +
+                (bucket.count === 0 ? ' is-zero' : '');
+
+            const tooltip = bucket.label + ': ' + formatNumber(bucket.count) + ' объектов (нажмите для фильтрации)';
+            return (
+                '<button type="button" class="' + barClass + '" ' +
+                    'data-bucket-start="' + bucket.start + '" ' +
+                    'data-bucket-end="' + bucket.end + '" ' +
+                    'title="' + escapeHtml(tooltip) + '" ' +
+                    'aria-pressed="' + String(isExactBucket) + '">' +
+                    '<span class="okn-timeline-bar-count">' + (bucket.count > 0 ? formatNumber(bucket.count) : '0') + '</span>' +
+                    '<span class="okn-timeline-bar-col">' +
+                        '<span class="okn-timeline-bar-fill" style="height:' + heightPct + '%"></span>' +
+                    '</span>' +
+                    '<span class="okn-timeline-bar-label">' + escapeHtml(bucket.shortLabel || bucket.label) + '</span>' +
+                '</button>'
+            );
+        }).join('');
+
+        container.querySelectorAll('.okn-timeline-bar').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const start = Number(btn.getAttribute('data-bucket-start'));
+                const end = Number(btn.getAttribute('data-bucket-end'));
+                if (filterState.yearFrom === start && filterState.yearTo === end) {
+                    setTimelineRange(null, null);
+                } else {
+                    setTimelineRange(start, end);
+                }
+            });
+        });
+    }
+
+    function renderDashboards(stats, timelineRecords) {
         renderBarList('chart-category', stats.byCategory, stats.total, 'category', 5, 'gold');
         renderBarList('chart-typology', stats.byTypology, stats.total, 'typology', 6, 'green');
         renderBarList('chart-municipality', stats.byMunicipality, stats.total, 'municipality', 6, 'gold');
-        renderBarList('chart-era', stats.byEra, stats.total, 'era', 6, 'indigo');
+        renderTimelineHistogram(timelineRecords || filteredRecords);
     }
 
     function renderMapMarkers(records, shouldFitBounds) {
@@ -668,6 +915,10 @@
             const addressText = record.address || 'Точный адрес не публикуется (объект археологии / охраняемая территория)';
             const isActive = record.id === activeRecordId;
 
+            const normalizedRangeText = record.dateRange && record.dateRange.start !== null
+                ? window.OknLogic.formatOknDateRange(record.dateRange)
+                : '';
+
             return (
                 '<article class="okn-item-card' + (isActive ? ' active' : '') + '" data-record-id="' + record.id + '">' +
                     '<div class="okn-item-top">' +
@@ -675,7 +926,11 @@
                             '<span class="okn-cat-dot okn-cat-dot-' + catStyle.className + '" aria-hidden="true"></span>' +
                             '<span>' + escapeHtml(metaParts.join(' · ')) + '</span>' +
                         '</div>' +
-                        (record.date ? '<span class="okn-item-date">' + escapeHtml(record.date) + '</span>' : '') +
+                        (record.date
+                            ? '<span class="okn-item-date"' +
+                              (normalizedRangeText ? ' title="Нормализованный диапазон: ' + escapeHtml(normalizedRangeText) + '"' : '') +
+                              '>' + escapeHtml(record.date) + '</span>'
+                            : '') +
                     '</div>' +
                     '<h3 class="okn-item-title">' + escapeHtml(record.name) + '</h3>' +
                     (record.ensemble && record.ensemble !== record.name
@@ -855,7 +1110,12 @@
                 '</div>' +
                 '<div class="okn-modal-field">' +
                     '<span class="okn-field-label">Датировка / время возникновения</span>' +
-                    '<span class="okn-field-value">' + escapeHtml(record.date || 'Не указана') + ' (' + escapeHtml(record.era) + ')</span>' +
+                    '<span class="okn-field-value">' +
+                        escapeHtml(record.date || 'Не указана') +
+                        (record.dateRange && record.dateRange.start !== null
+                            ? '<span class="okn-field-subdate">Нормализовано: ' + escapeHtml(window.OknLogic.formatOknDateRange(record.dateRange)) + '</span>'
+                            : '') +
+                    '</span>' +
                 '</div>' +
                 '<div class="okn-modal-field">' +
                     '<span class="okn-field-label">Видовая принадлежность</span>' +

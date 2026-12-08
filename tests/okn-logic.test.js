@@ -9,6 +9,14 @@ const {
     sanitizeDocumentUrl,
     parseOknDocuments,
     extractOknMunicipality,
+    parseOknDateRange,
+    formatYearLabel,
+    formatOknDateRange,
+    doesDateRangeOverlap,
+    yearToTimelineStopIndex,
+    computeOknTimelineHistogram,
+    OKN_TIMELINE_BUCKETS,
+    OKN_TIMELINE_STOPS,
     classifyOknEra,
     normalizeOknRecord,
     buildOknIndexAndChunks,
@@ -191,4 +199,248 @@ test('pre-built data/okn-index.json and data/okn-details chunks are compact, com
         recordWithDocs.documents.some((d) => d.url.startsWith('https://')),
         'Expected valid https document URL in hydrated detail chunk'
     );
+});
+
+test('parseOknDateRange: covers core required Russian heritage date formats and preserves raw string', () => {
+    assert.deepEqual(parseOknDateRange('кон. XVIII — нач. XIX в.'), {
+        start: 1790,
+        end: 1810,
+        precision: 'circa',
+        raw: 'кон. XVIII — нач. XIX в.'
+    });
+    assert.deepEqual(parseOknDateRange('1907 г.'), {
+        start: 1907,
+        end: 1907,
+        precision: 'exact',
+        raw: '1907 г.'
+    });
+    assert.deepEqual(parseOknDateRange('кон. XVIII в.'), {
+        start: 1790,
+        end: 1800,
+        precision: 'circa',
+        raw: 'кон. XVIII в.'
+    });
+    assert.deepEqual(parseOknDateRange('рубеж XIX–XX'), {
+        start: 1890,
+        end: 1910,
+        precision: 'circa',
+        raw: 'рубеж XIX–XX'
+    });
+    assert.deepEqual(parseOknDateRange('вторая половина XIX'), {
+        start: 1851,
+        end: 1900,
+        precision: 'circa',
+        raw: 'вторая половина XIX'
+    });
+    assert.deepEqual(parseOknDateRange('1850-е'), {
+        start: 1850,
+        end: 1859,
+        precision: 'decade',
+        raw: '1850-е'
+    });
+});
+
+test('parseOknDateRange: handles real registry edge cases (Cyrillic homoglyphs, Arabic centuries, thirds/quarters, decades, multi-stage, BCE millennia)', () => {
+    // Cyrillic Х in Roman numerals & missing space before "в."
+    assert.deepEqual(parseOknDateRange('начало ХХ в.'), {
+        start: 1901,
+        end: 1910,
+        precision: 'circa',
+        raw: 'начало ХХ в.'
+    });
+    assert.deepEqual(parseOknDateRange('вторая половина XVIIIв.'), {
+        start: 1751,
+        end: 1800,
+        precision: 'circa',
+        raw: 'вторая половина XVIIIв.'
+    });
+    assert.deepEqual(parseOknDateRange('конец XIXв. - начало XXв.'), {
+        start: 1890,
+        end: 1910,
+        precision: 'circa',
+        raw: 'конец XIXв. - начало XXв.'
+    });
+
+    // Arabic centuries & Latin "o" typo in "пoл."
+    assert.deepEqual(parseOknDateRange('кон. 18 в. - нач. 19 в.'), {
+        start: 1790,
+        end: 1810,
+        precision: 'circa',
+        raw: 'кон. 18 в. - нач. 19 в.'
+    });
+    assert.deepEqual(parseOknDateRange('1-я пoл.19 в.'), {
+        start: 1801,
+        end: 1850,
+        precision: 'circa',
+        raw: '1-я пoл.19 в.'
+    });
+
+    // Thirds, quarters, spaced ordinals, decades inside centuries, exact year ranges
+    assert.deepEqual(parseOknDateRange('первая четверть XIX в.'), {
+        start: 1801,
+        end: 1825,
+        precision: 'circa',
+        raw: 'первая четверть XIX в.'
+    });
+    assert.deepEqual(parseOknDateRange('последняя треть XIX в.'), {
+        start: 1867,
+        end: 1900,
+        precision: 'circa',
+        raw: 'последняя треть XIX в.'
+    });
+    assert.deepEqual(parseOknDateRange('1798 г., 2 -я половина XIX в.'), {
+        start: 1798,
+        end: 1900,
+        precision: 'circa',
+        raw: '1798 г., 2 -я половина XIX в.'
+    });
+    assert.deepEqual(parseOknDateRange('начало 60-х годов XIX в.'), {
+        start: 1860,
+        end: 1863,
+        precision: 'circa',
+        raw: 'начало 60-х годов XIX в.'
+    });
+    assert.deepEqual(parseOknDateRange('1860- е гг.'), {
+        start: 1860,
+        end: 1869,
+        precision: 'decade',
+        raw: '1860- е гг.'
+    });
+    assert.deepEqual(parseOknDateRange('1830-е - 1850-е гг.'), {
+        start: 1830,
+        end: 1859,
+        precision: 'decade',
+        raw: '1830-е - 1850-е гг.'
+    });
+    assert.deepEqual(parseOknDateRange('1810 - 1850-е гг.'), {
+        start: 1810,
+        end: 1859,
+        precision: 'decade',
+        raw: '1810 - 1850-е гг.'
+    });
+    assert.deepEqual(parseOknDateRange('1927 - 1928 гг.'), {
+        start: 1927,
+        end: 1928,
+        precision: 'range',
+        raw: '1927 - 1928 гг.'
+    });
+    assert.deepEqual(parseOknDateRange('1877 г., арх. Яровицкий И.Ф.'), {
+        start: 1877,
+        end: 1877,
+        precision: 'exact',
+        raw: '1877 г., арх. Яровицкий И.Ф.'
+    });
+
+    // Multi-stage & cross-era archaeological millennia
+    assert.deepEqual(parseOknDateRange('II тыс. до н.э.'), {
+        start: -2000,
+        end: -1001,
+        precision: 'millennium',
+        raw: 'II тыс. до н.э.'
+    });
+    assert.deepEqual(parseOknDateRange('VII-VI тыс. до н.э. - I тыс. до н.э.'), {
+        start: -7000,
+        end: -1,
+        precision: 'millennium',
+        raw: 'VII-VI тыс. до н.э. - I тыс. до н.э.'
+    });
+    assert.deepEqual(parseOknDateRange('VI-IV тыс. до н.э.-I тыс. н.э.'), {
+        start: -6000,
+        end: 1000,
+        precision: 'millennium',
+        raw: 'VI-IV тыс. до н.э.-I тыс. н.э.'
+    });
+    assert.deepEqual(parseOknDateRange('эпоха мезолита'), {
+        start: -10000,
+        end: -6000,
+        precision: 'millennium',
+        raw: 'эпоха мезолита'
+    });
+
+    // Empty / unparseable inputs return precision: 'unknown'
+    assert.deepEqual(parseOknDateRange(''), {
+        start: null,
+        end: null,
+        precision: 'unknown',
+        raw: ''
+    });
+    assert.deepEqual(parseOknDateRange('неизвестно'), {
+        start: null,
+        end: null,
+        precision: 'unknown',
+        raw: 'неизвестно'
+    });
+});
+
+test('doesDateRangeOverlap and filterOknRecords: cross-century ranges match BOTH centuries instead of being truncated', () => {
+    const bridgeRec = normalizeOknRecord({
+        'Объект': 'Усадьба на рубеже веков',
+        'дата создания': 'кон. XVIII — нач. XIX в.',
+        'Полный адрес': 'Ярославская область, г. Ярославль'
+    }, 0);
+    const exact1907 = normalizeOknRecord({
+        'Объект': 'Дом 1907 года',
+        'дата создания': '1907 г.',
+        'Полный адрес': 'Ярославская область, г. Ярославль'
+    }, 1);
+    const undated = normalizeOknRecord({
+        'Объект': 'Памятник без даты',
+        'дата создания': '',
+        'Полный адрес': 'Ярославская область, г. Ярославль'
+    }, 2);
+
+    const list = [bridgeRec, exact1907, undated];
+
+    // 1790–1810 must match BOTH XVIII century (1701–1800) AND XIX century (1801–1900)
+    assert.equal(doesDateRangeOverlap(bridgeRec.dateRange, 1701, 1800), true);
+    assert.equal(doesDateRangeOverlap(bridgeRec.dateRange, 1801, 1900), true);
+    assert.equal(doesDateRangeOverlap(bridgeRec.dateRange, 1901, 2000), false);
+
+    assert.equal(filterOknRecords(list, { yearFrom: 1701, yearTo: 1800 }).length, 1);
+    assert.equal(filterOknRecords(list, { yearFrom: 1801, yearTo: 1900 }).length, 1);
+    assert.equal(filterOknRecords(list, { yearFrom: 1900, yearTo: 1910 }).length, 1);
+    assert.equal(filterOknRecords(list, { yearFrom: 1900, yearTo: 1910 })[0].name, 'Дом 1907 года');
+
+    // Legacy era filter also uses overlap semantics for cross-century records
+    assert.equal(filterOknRecords(list, { era: 'XVIII век' }).length, 1);
+    assert.equal(filterOknRecords(list, { era: 'XIX век' }).length, 1);
+
+    // Chronological sorting puts dated objects in order and undated at the end
+    const asc = sortOknRecords(list, 'year-asc');
+    assert.equal(asc[0].name, 'Усадьба на рубеже веков');
+    assert.equal(asc[1].name, 'Дом 1907 года');
+    assert.equal(asc[2].name, 'Памятник без даты');
+
+    const desc = sortOknRecords(list, 'year-desc');
+    assert.equal(desc[0].name, 'Дом 1907 года');
+    assert.equal(desc[1].name, 'Усадьба на рубеже веков');
+    assert.equal(desc[2].name, 'Памятник без даты');
+
+    // Formatting and stop index helpers
+    assert.equal(formatYearLabel(-2000), '2000 до н.э.');
+    assert.equal(formatOknDateRange(bridgeRec.dateRange), '1790–1810 гг. (прибл.)');
+    assert.equal(formatOknDateRange(exact1907.dateRange), '1907 г.');
+    assert.equal(OKN_TIMELINE_STOPS[yearToTimelineStopIndex(1900)], 1900);
+});
+
+test('full 2,484-record data/okn-index.json v2 has precomputed dateRanges with 100% coverage of non-empty dates', () => {
+    const indexPath = path.join(__dirname, '..', 'data', 'okn-index.json');
+    const indexPayload = JSON.parse(fs.readFileSync(indexPath, 'utf-8'));
+    assert.equal(indexPayload.version, 2);
+
+    const records = hydrateOknIndex(indexPayload);
+    const nonEmpty = records.filter((r) => r.date && r.date.trim().length > 0);
+    const parsed = nonEmpty.filter((r) => r.dateRange && Number.isFinite(r.dateRange.start) && Number.isFinite(r.dateRange.end));
+
+    assert.equal(parsed.length, nonEmpty.length, 'Every non-empty date in OKN registry must parse into a valid range');
+    for (const r of parsed) {
+        assert.ok(r.dateRange.start <= r.dateRange.end, `Expected start <= end for "${r.date}"`);
+        assert.equal(r.dateRange.raw, r.date, 'raw string must be preserved verbatim');
+    }
+
+    const hist = computeOknTimelineHistogram(records);
+    assert.equal(hist.buckets.length, OKN_TIMELINE_BUCKETS.length);
+    assert.equal(hist.datedCount, nonEmpty.length);
+    assert.equal(hist.datedCount + hist.undatedCount, records.length);
+    assert.ok(hist.buckets.every((b) => b.count > 0), 'Every chronological bucket in Yaroslavl registry should have monuments');
 });

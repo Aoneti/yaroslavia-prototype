@@ -135,37 +135,109 @@
                 </button>
             </div>
 
-            <div id="okn-dashboards-grid" class="okn-dashboards-grid">
-                <div class="okn-dashboard-card">
-                    <div class="okn-dashboard-head">
-                        <h3>Категория охраны</h3>
-                        <span class="okn-dashboard-meta">По статусу</span>
+            <div id="okn-dashboards-content" class="okn-dashboards-content">
+                <div id="okn-dashboards-grid" class="okn-dashboards-grid">
+                    <div class="okn-dashboard-card">
+                        <div class="okn-dashboard-head">
+                            <h3>Категория охраны</h3>
+                            <span class="okn-dashboard-meta">По статусу</span>
+                        </div>
+                        <div id="chart-category" class="okn-bar-chart"></div>
                     </div>
-                    <div id="chart-category" class="okn-bar-chart"></div>
+
+                    <div class="okn-dashboard-card">
+                        <div class="okn-dashboard-head">
+                            <h3>Видовая принадлежность</h3>
+                            <span class="okn-dashboard-meta">Типология</span>
+                        </div>
+                        <div id="chart-typology" class="okn-bar-chart"></div>
+                    </div>
+
+                    <div class="okn-dashboard-card">
+                        <div class="okn-dashboard-head">
+                            <h3>Города и районы области</h3>
+                            <span class="okn-dashboard-meta">География</span>
+                        </div>
+                        <div id="chart-municipality" class="okn-bar-chart"></div>
+                    </div>
                 </div>
 
-                <div class="okn-dashboard-card">
-                    <div class="okn-dashboard-head">
-                        <h3>Видовая принадлежность</h3>
-                        <span class="okn-dashboard-meta">Типология</span>
+                <!-- Интерактивный хронологический таймлайн -->
+                <div class="okn-timeline-card" aria-label="Хронологический таймлайн объектов культурного наследия">
+                    <div class="okn-timeline-head">
+                        <div class="okn-timeline-title-wrap">
+                            <h3>Хронологический таймлайн</h3>
+                            <span class="okn-timeline-subtitle" id="okn-timeline-subtitle">
+                                Учитываются пересечения диапазонов датировок
+                            </span>
+                        </div>
+                        <div class="okn-timeline-status-wrap">
+                            <span class="okn-timeline-range-readout" id="okn-timeline-range-label">Весь период</span>
+                            <button type="button" id="okn-timeline-clear" class="okn-timeline-clear hidden">Сбросить период</button>
+                        </div>
                     </div>
-                    <div id="chart-typology" class="okn-bar-chart"></div>
-                </div>
 
-                <div class="okn-dashboard-card">
-                    <div class="okn-dashboard-head">
-                        <h3>Города и районы области</h3>
-                        <span class="okn-dashboard-meta">География</span>
+                    <div class="okn-timeline-presets" role="group" aria-label="Быстрый выбор исторического периода">
+                        <button type="button" class="okn-preset-btn active" data-preset="all">Весь период</button>
+                        <button type="button" class="okn-preset-btn" data-from="-15000" data-to="1600">До XVI в.</button>
+                        <button type="button" class="okn-preset-btn" data-from="1601" data-to="1700">XVII в.</button>
+                        <button type="button" class="okn-preset-btn" data-from="1701" data-to="1800">XVIII в.</button>
+                        <button type="button" class="okn-preset-btn" data-from="1801" data-to="1900">XIX в.</button>
+                        <button type="button" class="okn-preset-btn" data-from="1901" data-to="2025">XX–XXI вв.</button>
                     </div>
-                    <div id="chart-municipality" class="okn-bar-chart"></div>
-                </div>
 
-                <div class="okn-dashboard-card">
-                    <div class="okn-dashboard-head">
-                        <h3>Исторические эпохи</h3>
-                        <span class="okn-dashboard-meta">Датировка</span>
+                    <div id="okn-timeline-histogram" class="okn-timeline-histogram" role="group" aria-label="Распределение объектов по историческим периодам"></div>
+
+                    <div class="okn-timeline-controls">
+                        <div class="okn-dual-range-wrap">
+                            <div class="okn-dual-range" id="okn-dual-range">
+                                <div class="okn-dual-range-track">
+                                    <div class="okn-dual-range-fill" id="okn-dual-range-fill"></div>
+                                </div>
+                                <input
+                                    type="range"
+                                    id="okn-year-slider-from"
+                                    class="okn-dual-range-input"
+                                    min="0"
+                                    max="54"
+                                    step="1"
+                                    value="0"
+                                    aria-label="Начало хронологического диапазона"
+                                >
+                                <input
+                                    type="range"
+                                    id="okn-year-slider-to"
+                                    class="okn-dual-range-input"
+                                    min="0"
+                                    max="54"
+                                    step="1"
+                                    value="54"
+                                    aria-label="Конец хронологического диапазона"
+                                >
+                            </div>
+                            <div class="okn-timeline-scale" aria-hidden="true">
+                                <span>До н.э.</span>
+                                <span>1000</span>
+                                <span>1600</span>
+                                <span>1750</span>
+                                <span>1850</span>
+                                <span>1900</span>
+                                <span>2025</span>
+                            </div>
+                        </div>
+
+                        <div class="okn-year-inputs" aria-label="Точный ввод диапазона лет">
+                            <label class="okn-year-input-group">
+                                <span>От</span>
+                                <input type="number" id="okn-year-input-from" min="-15000" max="2025" placeholder="до н.э." inputmode="numeric">
+                            </label>
+                            <span class="okn-year-dash" aria-hidden="true">—</span>
+                            <label class="okn-year-input-group">
+                                <span>До</span>
+                                <input type="number" id="okn-year-input-to" min="-15000" max="2025" placeholder="2025" inputmode="numeric">
+                            </label>
+                        </div>
                     </div>
-                    <div id="chart-era" class="okn-bar-chart"></div>
                 </div>
             </div>
         </section>
@@ -244,16 +316,11 @@
                 </div>
 
                 <div class="okn-filter-field">
-                    <label for="okn-filter-era">Историческая эпоха</label>
-                    <select id="okn-filter-era">
-                        <option value="all">Все эпохи</option>
-                    </select>
-                </div>
-
-                <div class="okn-filter-field">
                     <label for="okn-sort-select">Сортировка</label>
                     <select id="okn-sort-select">
                         <option value="default">Сначала на карте и особо ценные</option>
+                        <option value="year-asc">Сначала древнейшие</option>
+                        <option value="year-desc">Сначала новейшие</option>
                         <option value="name-asc">По названию (А → Я)</option>
                         <option value="name-desc">По названию (Я → А)</option>
                         <option value="category">По категории значения</option>
