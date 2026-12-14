@@ -1812,6 +1812,9 @@ body.okn-page {
     padding: 0.9rem 1rem;
     border: 1px solid rgba(200, 164, 21, 0.16);
     min-width: 0;
+    height: 332px;
+    display: flex;
+    flex-direction: column;
     overflow: hidden;
 }
 
@@ -1824,6 +1827,7 @@ body.okn-page {
     padding-bottom: 0.45rem;
     border-bottom: 1px solid rgba(26, 26, 46, 0.08);
     min-width: 0;
+    flex-shrink: 0;
 }
 
 .okn-dashboard-head h3 {
@@ -1847,6 +1851,9 @@ body.okn-page {
     flex-direction: column;
     gap: 0.45rem;
     min-width: 0;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
 }
 
 .okn-bar-row {
@@ -2029,6 +2036,14 @@ body.okn-page {
     color: var(--dark);
 }
 
+.okn-timeline-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
 .okn-timeline-presets {
     display: flex;
     flex-wrap: wrap;
@@ -2158,16 +2173,14 @@ body.okn-page {
 }
 
 .okn-timeline-controls {
-    display: flex;
-    align-items: center;
-    gap: 1.25rem;
-    flex-wrap: wrap;
-    padding-top: 0.2rem;
+    display: block;
+    width: 100%;
+    padding-top: 0.15rem;
 }
 
 .okn-dual-range-wrap {
-    flex: 1;
-    min-width: 240px;
+    width: 100%;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
@@ -3462,14 +3475,10 @@ input[type="range"]::-moz-range-thumb {
         padding: 0.85rem 0.9rem;
     }
 
-    .okn-timeline-controls {
+    .okn-timeline-toolbar {
         flex-direction: column;
         align-items: stretch;
-        gap: 0.75rem;
-    }
-
-    .okn-dual-range-wrap {
-        min-width: 0;
+        gap: 0.65rem;
     }
 
     .okn-year-inputs {

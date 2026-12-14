@@ -177,13 +177,27 @@
                         </div>
                     </div>
 
-                    <div class="okn-timeline-presets" role="group" aria-label="Быстрый выбор исторического периода">
-                        <button type="button" class="okn-preset-btn active" data-preset="all">Весь период</button>
-                        <button type="button" class="okn-preset-btn" data-from="-15000" data-to="1600">До XVI в.</button>
-                        <button type="button" class="okn-preset-btn" data-from="1601" data-to="1700">XVII в.</button>
-                        <button type="button" class="okn-preset-btn" data-from="1701" data-to="1800">XVIII в.</button>
-                        <button type="button" class="okn-preset-btn" data-from="1801" data-to="1900">XIX в.</button>
-                        <button type="button" class="okn-preset-btn" data-from="1901" data-to="2025">XX–XXI вв.</button>
+                    <div class="okn-timeline-toolbar">
+                        <div class="okn-timeline-presets" role="group" aria-label="Быстрый выбор исторического периода">
+                            <button type="button" class="okn-preset-btn active" data-preset="all">Весь период</button>
+                            <button type="button" class="okn-preset-btn" data-from="-15000" data-to="1600">До XVI в.</button>
+                            <button type="button" class="okn-preset-btn" data-from="1601" data-to="1700">XVII в.</button>
+                            <button type="button" class="okn-preset-btn" data-from="1701" data-to="1800">XVIII в.</button>
+                            <button type="button" class="okn-preset-btn" data-from="1801" data-to="1900">XIX в.</button>
+                            <button type="button" class="okn-preset-btn" data-from="1901" data-to="2025">XX–XXI вв.</button>
+                        </div>
+
+                        <div class="okn-year-inputs" aria-label="Точный ввод диапазона лет">
+                            <label class="okn-year-input-group">
+                                <span>От</span>
+                                <input type="number" id="okn-year-input-from" min="-15000" max="2025" placeholder="до н.э." inputmode="numeric">
+                            </label>
+                            <span class="okn-year-dash" aria-hidden="true">—</span>
+                            <label class="okn-year-input-group">
+                                <span>До</span>
+                                <input type="number" id="okn-year-input-to" min="-15000" max="2025" placeholder="2025" inputmode="numeric">
+                            </label>
+                        </div>
                     </div>
 
                     <div id="okn-timeline-histogram" class="okn-timeline-histogram" role="group" aria-label="Распределение объектов по историческим периодам"></div>
@@ -199,7 +213,7 @@
                                     id="okn-year-slider-from"
                                     class="okn-dual-range-input"
                                     min="0"
-                                    max="54"
+                                    max="75"
                                     step="1"
                                     value="0"
                                     aria-label="Начало хронологического диапазона"
@@ -209,33 +223,12 @@
                                     id="okn-year-slider-to"
                                     class="okn-dual-range-input"
                                     min="0"
-                                    max="54"
+                                    max="75"
                                     step="1"
-                                    value="54"
+                                    value="75"
                                     aria-label="Конец хронологического диапазона"
                                 >
                             </div>
-                            <div class="okn-timeline-scale" aria-hidden="true">
-                                <span>До н.э.</span>
-                                <span>1000</span>
-                                <span>1600</span>
-                                <span>1750</span>
-                                <span>1850</span>
-                                <span>1900</span>
-                                <span>2025</span>
-                            </div>
-                        </div>
-
-                        <div class="okn-year-inputs" aria-label="Точный ввод диапазона лет">
-                            <label class="okn-year-input-group">
-                                <span>От</span>
-                                <input type="number" id="okn-year-input-from" min="-15000" max="2025" placeholder="до н.э." inputmode="numeric">
-                            </label>
-                            <span class="okn-year-dash" aria-hidden="true">—</span>
-                            <label class="okn-year-input-group">
-                                <span>До</span>
-                                <input type="number" id="okn-year-input-to" min="-15000" max="2025" placeholder="2025" inputmode="numeric">
-                            </label>
                         </div>
                     </div>
                 </div>

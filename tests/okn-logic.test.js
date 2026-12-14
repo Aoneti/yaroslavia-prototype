@@ -423,7 +423,111 @@ test('doesDateRangeOverlap and filterOknRecords: cross-century ranges match BOTH
     assert.equal(OKN_TIMELINE_STOPS[yearToTimelineStopIndex(1900)], 1900);
 });
 
-test('full 2,484-record data/okn-index.json v2 has precomputed dateRanges with 100% coverage of non-empty dates', () => {
+test('parseOknDateRange: fixes Roman/Arabic ordinal prefixes, year ranges with "г.", parenthetical and space-separated multi-stage dates', () => {
+    // Roman & Arabic ordinal prefixes before пол./четв. must not be mistaken for I century AD
+    assert.deepEqual(parseOknDateRange('XVIII - I пол. XIX вв.'), {
+        start: 1701,
+        end: 1850,
+        precision: 'century',
+        raw: 'XVIII - I пол. XIX вв.'
+    });
+    assert.deepEqual(parseOknDateRange('XVIII -  I пол. XIX вв.'), {
+        start: 1701,
+        end: 1850,
+        precision: 'century',
+        raw: 'XVIII -  I пол. XIX вв.'
+    });
+    assert.deepEqual(parseOknDateRange('XI - 1 пол. XIII вв.'), {
+        start: 1001,
+        end: 1250,
+        precision: 'century',
+        raw: 'XI - 1 пол. XIII вв.'
+    });
+    assert.deepEqual(parseOknDateRange('1-ая пол. XIX в.'), {
+        start: 1801,
+        end: 1850,
+        precision: 'circa',
+        raw: '1-ая пол. XIX в.'
+    });
+    assert.deepEqual(parseOknDateRange('пер. пол. XIX в.'), {
+        start: 1801,
+        end: 1850,
+        precision: 'circa',
+        raw: 'пер. пол. XIX в.'
+    });
+    assert.deepEqual(parseOknDateRange('2-ая пол. XVIII в.'), {
+        start: 1751,
+        end: 1800,
+        precision: 'circa',
+        raw: '2-ая пол. XVIII в.'
+    });
+    assert.deepEqual(parseOknDateRange('2-ая четв. XIX в.'), {
+        start: 1826,
+        end: 1850,
+        precision: 'circa',
+        raw: '2-ая четв. XIX в.'
+    });
+    assert.deepEqual(parseOknDateRange('1-ая половина XIX в.-1880-е гг.'), {
+        start: 1801,
+        end: 1889,
+        precision: 'circa',
+        raw: '1-ая половина XIX в.-1880-е гг.'
+    });
+
+    // Year ranges with "г." on left-hand side
+    assert.deepEqual(parseOknDateRange('1878 г. - 1913 г.'), {
+        start: 1878,
+        end: 1913,
+        precision: 'range',
+        raw: '1878 г. - 1913 г.'
+    });
+    assert.deepEqual(parseOknDateRange('1846г.  - 1849г.'), {
+        start: 1846,
+        end: 1849,
+        precision: 'range',
+        raw: '1846г.  - 1849г.'
+    });
+    assert.deepEqual(parseOknDateRange('1879 г. – 1950-е гг.'), {
+        start: 1879,
+        end: 1959,
+        precision: 'decade',
+        raw: '1879 г. – 1950-е гг.'
+    });
+
+    // Parenthetical and space-separated multi-stage dates
+    assert.deepEqual(parseOknDateRange('1932-1936 гг. (1880-е гг.)'), {
+        start: 1880,
+        end: 1936,
+        precision: 'decade',
+        raw: '1932-1936 гг. (1880-е гг.)'
+    });
+    assert.deepEqual(parseOknDateRange('1872 г. - 1876 г. (конец XVIII в., середина XIX в., 1915 г.)'), {
+        start: 1790,
+        end: 1915,
+        precision: 'circa',
+        raw: '1872 г. - 1876 г. (конец XVIII в., середина XIX в., 1915 г.)'
+    });
+    assert.deepEqual(parseOknDateRange('1792 – 1798 гг. 1862 г.'), {
+        start: 1792,
+        end: 1862,
+        precision: 'range',
+        raw: '1792 – 1798 гг. 1862 г.'
+    });
+    assert.deepEqual(parseOknDateRange('середина XIX в. 1907 г.'), {
+        start: 1840,
+        end: 1907,
+        precision: 'circa',
+        raw: 'середина XIX в. 1907 г.'
+    });
+    assert.deepEqual(parseOknDateRange('конец XVIII вв. первая половина XIX в., вторая половина  XIX в.'), {
+        start: 1790,
+        end: 1900,
+        precision: 'circa',
+        raw: 'конец XVIII вв. первая половина XIX в., вторая половина  XIX в.'
+    });
+});
+
+test('full 2,484-record data/okn-index.json v2 has precomputed dateRanges with 100% coverage and no misparsed years/centuries', () => {
     const indexPath = path.join(__dirname, '..', 'data', 'okn-index.json');
     const indexPayload = JSON.parse(fs.readFileSync(indexPath, 'utf-8'));
     assert.equal(indexPayload.version, 2);
@@ -436,7 +540,29 @@ test('full 2,484-record data/okn-index.json v2 has precomputed dateRanges with 1
     for (const r of parsed) {
         assert.ok(r.dateRange.start <= r.dateRange.end, `Expected start <= end for "${r.date}"`);
         assert.equal(r.dateRange.raw, r.date, 'raw string must be preserved verbatim');
+
+        // Precomputed index must stay strictly in sync with parseOknDateRange
+        const fresh = parseOknDateRange(r.date);
+        assert.equal(r.dateRange.start, fresh.start, `Index start mismatch for "${r.date}"`);
+        assert.equal(r.dateRange.end, fresh.end, `Index end mismatch for "${r.date}"`);
+
+        // Every explicit 4-digit year (unless inside a modified decade like "конец 1870-х") must fall within [start, end]
+        const yrs = [...r.date.matchAll(/(?<!\d)(1[0-9]{3}|20[0-2][0-9])(?!\d)/g)].map((m) => Number(m[1]));
+        for (const y of yrs) {
+            const isDecadeMod = new RegExp(`(кон|нач|сер|втор|полов|четв|трет)[^,;()\\d]{0,25}${y}\\s*-?\\s*[хxе]`, 'i').test(r.date);
+            if (!isDecadeMod) {
+                assert.ok(
+                    y >= r.dateRange.start && y <= r.dateRange.end,
+                    `Year ${y} outside normalized range [${r.dateRange.start}, ${r.dateRange.end}] for "${r.date}"`
+                );
+            }
+        }
     }
+
+    const xviiiHalfXix = records.find((r) => /XVIII\s*-\s*I\s+пол\.\s*XIX/i.test(r.date));
+    assert.ok(xviiiHalfXix, 'Expected XVIII - I пол. XIX record in prebuilt index');
+    assert.equal(xviiiHalfXix.dateRange.start, 1701);
+    assert.equal(xviiiHalfXix.dateRange.end, 1850);
 
     const hist = computeOknTimelineHistogram(records);
     assert.equal(hist.buckets.length, OKN_TIMELINE_BUCKETS.length);

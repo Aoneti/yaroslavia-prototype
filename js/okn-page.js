@@ -915,10 +915,6 @@
             const addressText = record.address || 'Точный адрес не публикуется (объект археологии / охраняемая территория)';
             const isActive = record.id === activeRecordId;
 
-            const normalizedRangeText = record.dateRange && record.dateRange.start !== null
-                ? window.OknLogic.formatOknDateRange(record.dateRange)
-                : '';
-
             return (
                 '<article class="okn-item-card' + (isActive ? ' active' : '') + '" data-record-id="' + record.id + '">' +
                     '<div class="okn-item-top">' +
@@ -927,9 +923,7 @@
                             '<span>' + escapeHtml(metaParts.join(' · ')) + '</span>' +
                         '</div>' +
                         (record.date
-                            ? '<span class="okn-item-date"' +
-                              (normalizedRangeText ? ' title="Нормализованный диапазон: ' + escapeHtml(normalizedRangeText) + '"' : '') +
-                              '>' + escapeHtml(record.date) + '</span>'
+                            ? '<span class="okn-item-date">' + escapeHtml(record.date) + '</span>'
                             : '') +
                     '</div>' +
                     '<h3 class="okn-item-title">' + escapeHtml(record.name) + '</h3>' +
@@ -1110,12 +1104,7 @@
                 '</div>' +
                 '<div class="okn-modal-field">' +
                     '<span class="okn-field-label">Датировка / время возникновения</span>' +
-                    '<span class="okn-field-value">' +
-                        escapeHtml(record.date || 'Не указана') +
-                        (record.dateRange && record.dateRange.start !== null
-                            ? '<span class="okn-field-subdate">Нормализовано: ' + escapeHtml(window.OknLogic.formatOknDateRange(record.dateRange)) + '</span>'
-                            : '') +
-                    '</span>' +
+                    '<span class="okn-field-value">' + escapeHtml(record.date || 'Не указана') + '</span>' +
                 '</div>' +
                 '<div class="okn-modal-field">' +
                     '<span class="okn-field-label">Видовая принадлежность</span>' +
