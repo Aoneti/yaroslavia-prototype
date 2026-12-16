@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Ярославия — Реестр и карта культурного наследия (ОКН)</title>
     <meta name="description" content="Интерактивная карта, аналитические дашборды и полный реестр объектов культурного наследия Ярославской области (2 484 памятника и ансамбля).">
     <meta property="og:title" content="Ярославия — Реестр и карта культурного наследия (ОКН)">
@@ -48,7 +48,8 @@
                     <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
                     </svg>
-                    <span>Знаток Ярославщины</span>
+                    <span class="nav-label-full">Знаток Ярославщины</span>
+                    <span class="nav-label-short" aria-hidden="true">Знаток</span>
                 </a>
             </div>
         </div>
@@ -229,6 +230,13 @@
                                     aria-label="Конец хронологического диапазона"
                                 >
                             </div>
+                            <div class="okn-timeline-mobile-scale" aria-hidden="true">
+                                <span>До н.э.</span>
+                                <span>XVI в.</span>
+                                <span>XVIII в.</span>
+                                <span>XIX в.</span>
+                                <span>2025</span>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -256,7 +264,7 @@
                         <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/>
                         </svg>
-                        <span>Только на карте (1 086)</span>
+                        <span>Только на карте (1&nbsp;086)</span>
                     </button>
                     <button type="button" id="okn-toggle-unesco" class="okn-toggle-btn" aria-pressed="false">
                         <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -279,7 +287,20 @@
                 </div>
             </div>
 
-            <div class="okn-filter-selects-row">
+            <button type="button" id="okn-toggle-more-filters" class="okn-more-filters-btn" aria-expanded="false" aria-controls="okn-filter-selects-row">
+                <span class="okn-more-filters-left">
+                    <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+                    </svg>
+                    <span>Фильтры и сортировка</span>
+                    <span id="okn-more-filters-badge" class="okn-more-filters-badge hidden">0</span>
+                </span>
+                <svg class="ui-icon ui-icon-sm okn-more-filters-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"/>
+                </svg>
+            </button>
+
+            <div id="okn-filter-selects-row" class="okn-filter-selects-row">
                 <div class="okn-filter-field">
                     <label for="okn-filter-category">Категория значения</label>
                     <select id="okn-filter-category">
@@ -323,8 +344,26 @@
             </div>
         </section>
 
+        <!-- Мобильный переключатель Список / Карта -->
+        <div class="okn-mobile-view-switch" role="tablist" aria-label="Режим отображения реестра">
+            <button type="button" id="okn-view-list-btn" class="okn-view-tab active" role="tab" aria-selected="true" data-mobile-view="list">
+                <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
+                </svg>
+                <span>Список</span>
+                <span id="okn-mobile-list-count" class="okn-view-tab-count">2 484</span>
+            </button>
+            <button type="button" id="okn-view-map-btn" class="okn-view-tab" role="tab" aria-selected="false" data-mobile-view="map">
+                <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/>
+                </svg>
+                <span>Карта</span>
+                <span id="okn-mobile-map-count" class="okn-view-tab-count">1 086</span>
+            </button>
+        </div>
+
         <!-- Сплит-экран: Интерактивная карта + Реестр объектов -->
-        <section class="okn-workspace" aria-label="Карта и список объектов культурного наследия">
+        <section id="okn-workspace" class="okn-workspace" data-mobile-view="list" aria-label="Карта и список объектов культурного наследия">
             <!-- Левая колонка: Карта ОКН -->
             <div class="okn-map-panel">
                 <div class="okn-panel-header">

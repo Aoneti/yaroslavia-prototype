@@ -318,6 +318,82 @@
         }
 
         bindTimelineControls();
+        bindMobileControls();
+    }
+
+    function updateMobileFiltersBadge() {
+        const badge = document.getElementById('okn-more-filters-badge');
+        if (!badge) return;
+        let activeCount = 0;
+        if (filterState.category !== 'all') activeCount++;
+        if (filterState.objectType !== 'all') activeCount++;
+        if (filterState.typology !== 'all') activeCount++;
+        if (filterState.municipality !== 'all') activeCount++;
+        if (filterState.sortBy !== 'default') activeCount++;
+
+        badge.textContent = String(activeCount);
+        badge.classList.toggle('hidden', activeCount === 0);
+    }
+
+    function setMobileWorkspaceView(view) {
+        const workspace = document.getElementById('okn-workspace');
+        const listBtn = document.getElementById('okn-view-list-btn');
+        const mapBtn = document.getElementById('okn-view-map-btn');
+        const nextView = view === 'map' ? 'map' : 'list';
+
+        if (workspace) {
+            workspace.setAttribute('data-mobile-view', nextView);
+        }
+        if (listBtn) {
+            const isList = nextView === 'list';
+            listBtn.classList.toggle('active', isList);
+            listBtn.setAttribute('aria-selected', String(isList));
+        }
+        if (mapBtn) {
+            const isMap = nextView === 'map';
+            mapBtn.classList.toggle('active', isMap);
+            mapBtn.setAttribute('aria-selected', String(isMap));
+        }
+
+        if (nextView === 'map' && oknMap) {
+            requestAnimationFrame(() => {
+                oknMap.invalidateSize();
+            });
+            setTimeout(() => {
+                if (oknMap) oknMap.invalidateSize();
+            }, 140);
+        }
+    }
+
+    function bindMobileControls() {
+        const moreFiltersBtn = document.getElementById('okn-toggle-more-filters');
+        const selectsRow = document.getElementById('okn-filter-selects-row');
+        if (moreFiltersBtn && selectsRow) {
+            moreFiltersBtn.addEventListener('click', () => {
+                const isOpen = selectsRow.classList.toggle('is-mobile-open');
+                moreFiltersBtn.classList.toggle('is-open', isOpen);
+                moreFiltersBtn.setAttribute('aria-expanded', String(isOpen));
+            });
+        }
+
+        const listBtn = document.getElementById('okn-view-list-btn');
+        const mapBtn = document.getElementById('okn-view-map-btn');
+        if (listBtn) {
+            listBtn.addEventListener('click', () => setMobileWorkspaceView('list'));
+        }
+        if (mapBtn) {
+            mapBtn.addEventListener('click', () => setMobileWorkspaceView('map'));
+        }
+
+        let resizeTimer = null;
+        window.addEventListener('resize', () => {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(() => {
+                if (oknMap) oknMap.invalidateSize();
+            }, 140);
+        });
+
+        updateMobileFiltersBadge();
     }
 
     function setTimelineRange(yearFrom, yearTo) {
@@ -552,6 +628,7 @@
         });
 
         syncTimelineControls();
+        updateMobileFiltersBadge();
     }
 
     function resetAllFilters() {
@@ -588,6 +665,12 @@
         renderDashboards(stats, timelineBaseRecords);
         renderMapMarkers(filteredRecords, opts.fitMap);
         renderRegistryList();
+        updateMobileFiltersBadge();
+
+        const mobileListCount = document.getElementById('okn-mobile-list-count');
+        const mobileMapCount = document.getElementById('okn-mobile-map-count');
+        if (mobileListCount) mobileListCount.textContent = formatNumber(stats.total);
+        if (mobileMapCount) mobileMapCount.textContent = formatNumber(stats.withCoords);
     }
 
     function renderKpiStrip(stats) {
@@ -829,18 +912,31 @@
         activeRecordId = recordId;
         highlightActiveCardInList(recordId);
 
-        const marker = markerById.get(recordId);
-        oknMap.setView([record.coords.lat, record.coords.lng], Math.max(oknMap.getZoom(), 15), {
-            animate: true
-        });
-
-        if (marker) {
-            marker.openPopup();
+        const isMobile = window.innerWidth <= 768;
+        if (isMobile) {
+            setMobileWorkspaceView('map');
         }
 
-        const mapEl = document.getElementById('okn-map');
-        if (mapEl && window.innerWidth < 960) {
-            mapEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const openTarget = () => {
+            if (!oknMap) return;
+            oknMap.invalidateSize();
+            const marker = markerById.get(recordId);
+            oknMap.setView([record.coords.lat, record.coords.lng], Math.max(oknMap.getZoom(), 15), {
+                animate: true
+            });
+            if (marker) {
+                marker.openPopup();
+            }
+            const mapPanel = document.querySelector('.okn-map-panel');
+            if (mapPanel && window.innerWidth < 960) {
+                mapPanel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        };
+
+        if (isMobile) {
+            requestAnimationFrame(() => setTimeout(openTarget, 60));
+        } else {
+            openTarget();
         }
     }
 

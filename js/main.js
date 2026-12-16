@@ -179,7 +179,7 @@ function initGamePage() {
         document.getElementById('geoguesser-settings').style.display = 'block';
         document.getElementById('writename-settings').style.display = 'none';
     } else {
-        titleEl.innerHTML = `${typeof renderIcon === 'function' ? renderIcon('pen', 'ui-icon-sm') : ''}<span>Знаток Ярославщины</span>`;
+        titleEl.innerHTML = `${typeof renderIcon === 'function' ? renderIcon('pen', 'ui-icon-sm') : ''}<span class="nav-label-full">Знаток Ярославщины</span><span class="nav-label-short" aria-hidden="true">Знаток</span>`;
         document.getElementById('geoguesser-settings').style.display = 'none';
         document.getElementById('writename-settings').style.display = 'block';
     }
@@ -200,6 +200,16 @@ function initGamePage() {
             endGameBtn.addEventListener('click', endGameEarly);
         }
     }
+
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+            if (typeof map !== 'undefined' && map) {
+                map.invalidateSize();
+            }
+        }, 120);
+    });
 }
 
 function showSettingsModal() {
@@ -298,13 +308,18 @@ function startGameFromSettings() {
 
     const mode = window.gameState.mode;
 
+    const gameArea = document.getElementById('game-area');
     document.getElementById('settings-panel').style.display = 'none';
-    document.getElementById('game-area').style.display = 'flex';
+    gameArea.style.display = 'flex';
+    gameArea.classList.toggle('is-writename', mode === 'writename');
     document.getElementById('game-over').style.display = 'none';
 
+    requestAnimationFrame(() => {
+        if (typeof map !== 'undefined' && map) map.invalidateSize();
+    });
     setTimeout(() => {
         if (typeof map !== 'undefined' && map) map.invalidateSize();
-    }, 100);
+    }, 150);
 
     if (mode === 'geoguesser') {
         const ggMode = document.querySelector('input[name="gg-mode"]:checked').value;

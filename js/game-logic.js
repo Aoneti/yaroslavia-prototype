@@ -278,7 +278,13 @@ function confirmGuess() {
             [Math.min(guess.lat, target.lat), Math.min(guess.lng, target.lng)],
             [Math.max(guess.lat, target.lat), Math.max(guess.lng, target.lng)]
         );
-        map.fitBounds(bounds, { padding: [50, 50], maxZoom: 12 });
+        const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
+        map.fitBounds(
+            bounds,
+            isMobile
+                ? { paddingTopLeft: [36, 36], paddingBottomRight: [36, 230], maxZoom: 12 }
+                : { padding: [50, 50], maxZoom: 12 }
+        );
     }
 }
 
